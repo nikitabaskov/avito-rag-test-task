@@ -1,0 +1,47 @@
+seed: 42
+
+paths:
+  data_dir: candidate_public/candidate_data
+  articles: candidate_public/candidate_data/articles.f
+  calibration: candidate_public/candidate_data/calibration.f
+  test: candidate_public/candidate_data/test.f
+  answer_out: answer.csv
+
+preprocess:
+  chunk_size_tokens: 384
+  chunk_overlap_tokens: 64
+  placeholder_pattern: "<[A-ZА-Я_]+>"
+
+lexical:
+  bm25:
+    k1: 1.5
+    b: 0.75
+    title_boost: 2.0
+  char_tfidf:
+    ngram_range: [3, 5]
+    analyzer: char_wb
+
+dense:
+  model_name: intfloat/multilingual-e5-large
+  model_revision: null
+  query_prefix: "query: "
+  passage_prefix: "passage: "
+  batch_size: 32
+
+fusion:
+  rrf_k: 60
+  weights:
+    bm25: 1.0
+    char_tfidf: 1.0
+    dense: 1.0
+  top_n: 100
+
+rerank:
+  model_name: BAAI/bge-reranker-v2-m3
+  model_revision: null
+  top_n: 100
+  final_k: 10
+
+eval:
+  k: 10
+  n_folds: 5

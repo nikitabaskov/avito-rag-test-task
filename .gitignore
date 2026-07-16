@@ -10,3 +10,13 @@ wheels/
 .venv
 
 CLAUDE.md
+
+# Model cache / artifacts
+.cache/
+hf_cache/
+models/
+*.faiss
+artifacts/
+answer.csv
+.pytest_cache/
+.ipynb_checkpoints/
