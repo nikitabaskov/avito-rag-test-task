@@ -344,3 +344,7 @@ Error dashboard (`src/error_analysis.py`) по 761 GT-метке, miss@10 = 137 
 | **RRF + CE-blend (λ=0.4)** | **0.5605 [0.529, 0.591]** | **0.869** | 0.978 |
 
 Финальный сабмит-пайплайн — последняя строка. Резервный вариант (без reranker, RRF-only 0.503) держим на случай расхождения calibration↔test (§10).
+
+### 13.6 Результат сабмита #1
+
+Отправлен `answer.csv` пайплайна RRF+CE-blend (λ=0.4): **test MAP@10 = 0.5455** (calibration 0.5605). Перенос calibration→test = −0.015 — в пределах шума, CE-blend не переобучился под calibration. Потрачена 1/7 попыток; лог — [submissions.md](submissions.md). Дальнейшие улучшения — в следующих итерациях (ledger + резерв).
