@@ -24,7 +24,7 @@ lexical:
 
 dense:
   model_name: ai-forever/ru-en-RoSBERTa  # лучший dense-only на calibration (Фаза 4)
-  model_revision: null
+  model_revision: 89fb1651989adbb1cfcfdedafd7d102951ad0555  # пин HF-ревизии (Фаза 9)
   query_prefix: "search_query: "
   passage_prefix: "search_document: "
   batch_size: 32
@@ -32,9 +32,11 @@ dense:
   # Кандидаты для dense-ablation (README §6.1), запуск: python -m src.evaluate --dense
   candidates:
     - model_name: intfloat/multilingual-e5-large
+      model_revision: 3d7cfbdacd47fdda877c5cd8a79fbcc4f2a574f3
       query_prefix: "query: "
       passage_prefix: "passage: "
     - model_name: ai-forever/ru-en-RoSBERTa
+      model_revision: 89fb1651989adbb1cfcfdedafd7d102951ad0555
       query_prefix: "search_query: "
       passage_prefix: "search_document: "
 
@@ -53,7 +55,7 @@ rerank:
   mode: blend             # blended = (1-λ)·fusion + λ·CE, min-max норм per-query
   blend_lambda: 0.4       # tuned на train/dev (dev=0.562, train-holdout=0.560)
   model_name: BAAI/bge-reranker-v2-m3
-  model_revision: null
+  model_revision: 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e  # пин HF-ревизии (Фаза 9)
   top_n: 100
   final_k: 10
   batch_size: 64
