@@ -25,16 +25,10 @@ warnings.filterwarnings("ignore", category=UserWarning, module="sklearn")
 
 from src.config import load_config
 from src.data import load_calibration
+from src.ltr import LGB_PARAMS  # единый источник гиперпараметров (прод == OOF)
 from src.metrics import map_at_k_bootstrap, map_at_k_bootstrap_paired
 
 FEAT = Path(__file__).resolve().parent.parent / "artifacts" / "ltr_features.npz"
-
-# Консервативные параметры против переобучения на 500 запросов (фиксированы, не тюним).
-LGB_PARAMS = dict(
-    objective="lambdarank", metric="ndcg", n_estimators=300, learning_rate=0.05,
-    num_leaves=15, min_child_samples=50, subsample=0.8, subsample_freq=1,
-    colsample_bytree=0.8, reg_lambda=5.0, random_state=42, n_jobs=-1, verbose=-1,
-)
 
 
 def _minmax_rows(x: np.ndarray) -> np.ndarray:

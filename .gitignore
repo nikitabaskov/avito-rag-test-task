@@ -18,5 +18,6 @@ models/
 *.faiss
 artifacts/
 answer.csv
+answer_*.csv
 .pytest_cache/
 .ipynb_checkpoints/

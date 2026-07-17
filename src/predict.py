@@ -77,8 +77,19 @@ def predict(cfg, docs, queries: list[str]) -> list[list[int]]:
         return rank_fusion(fusion, queries, final_k)
 
     mode = rr.get("mode", "blend")
+    if mode == "ltr":
+        from .ltr import ltr_predict
+        return ltr_predict(cfg, docs, queries, fusion, dense, final_k)
+    if mode == "labelprop":
+        from .label_prop import label_prop_predict
+        lp = cfg.get("label_prop", {})
+        return label_prop_predict(
+            cfg, docs, queries, fusion, dense, final_k,
+            mu=lp.get("mu", 0.4), k=lp.get("k", 10), temp=lp.get("temp", 2.0),
+            beta=lp.get("beta", 1.0), alpha=lp.get("alpha", 1.0),
+        )
     if mode != "blend":
-        raise ValueError(f"rerank.mode={mode!r} не поддержан predict (ожидался 'blend')")
+        raise ValueError(f"rerank.mode={mode!r} не поддержан predict (blend|ltr|labelprop)")
 
     ids = np.array([dd.article_id for dd in docs])
     ce = CrossEncoderReranker(
@@ -142,13 +153,18 @@ def validate_answer(
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--config", default=None)
+    p.add_argument("--mode", default=None, choices=["blend", "ltr", "labelprop"],
+                   help="override rerank.mode (blend=сабмит #1, ltr, labelprop=marginal-free)")
+    p.add_argument("--out", default=None, help="override paths.answer_out")
     p.add_argument("--validate-only", action="store_true",
                    help="только проверить существующий answer.csv, без инференса")
     args = p.parse_args()
 
     cfg = load_config(args.config) if args.config else load_config()
+    if args.mode:
+        cfg["rerank"]["mode"] = args.mode
     paths = cfg["paths"]
-    out_path = paths["answer_out"]
+    out_path = args.out or paths["answer_out"]
     a = load_articles(path=paths.get("articles"))
     test = load_test(path=paths.get("test"))
     article_ids = set(int(x) for x in a["article_id"].tolist())

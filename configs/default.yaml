@@ -32,7 +32,7 @@ dense:
   query_prefix: "search_query: "
   passage_prefix: "search_document: "
   batch_size: 32
-  device: cuda            # для CPU-машины поставить cpu вручную (авто-фолбэка нет)
+  device: cuda            # авто-фолбэк на cpu если cuda недоступна (src.config.resolve_device); можно 'auto'/'cpu'
   # Кандидаты для dense-ablation (README §6.1), запуск: python -m src.evaluate --dense
   candidates:
     - model_name: intfloat/multilingual-e5-large
@@ -87,6 +87,16 @@ rerank:
       max_length: 512
     - model_name: DiTy/cross-encoder-russian-msmarco
       max_length: 512
+
+# Marginal-free query-to-query label propagation (итерация 4, mode=labelprop).
+# Гиперпараметры — из честной nested-CV (scripts/eval_labelprop_nested): μ=0.4,k=10,temp=2.
+# β=1 = полное подавление popularity-marginal (§3.5). Читается только при rerank.mode=labelprop.
+label_prop:
+  mu: 0.4        # вес prop-сигнала в blend (1-μ)·CE-blend + μ·lift
+  k: 10          # соседей-запросов
+  temp: 2.0      # заострение веса sim**temp
+  beta: 1.0      # степень подавления marginal: lift = prop/(freq+α)^β
+  alpha: 1.0     # сглаживание знаменателя
 
 eval:
   k: 10

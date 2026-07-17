@@ -84,6 +84,11 @@ class DenseRetriever:
         # max по пассажам каждой статьи (пассажи contiguous по статьям)
         return np.maximum.reduceat(sims, self._starts, axis=1)
 
+    def encode_queries(self, queries: list[str]) -> np.ndarray:
+        """L2-норм эмбеддинги запросов (query-префикс + preprocess). Для query-to-query
+        похожести (label propagation) — тот же энкодинг, что в score_matrix."""
+        return self._encode([self.query_prefix + preprocess_query(x) for x in queries])
+
     def best_passage_idx(self, queries: list[str]) -> np.ndarray:
         """(n_queries × n_docs): индекс лучшего пассажа статьи для запроса.
 

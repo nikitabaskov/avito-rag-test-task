@@ -176,6 +176,40 @@
 
 ---
 
+## Фаза 12 — Итерация 4: аудит-ревью, wire LTR, supervised label propagation
+
+Внешнее ревью #2. Три направления: doc/repro-дрифт, довести LTR до прод-пути, оценить
+главный неиспользованный ресурс — разметку `calibration.f` как обучающие данные.
+
+### Doc/repro-дрифт (дёшево, оценка оформления)
+
+- [x] `main.py` был stub `Hello from...` → делегирует в `src.predict.main` (`python main.py` = `make predict`).
+- [x] **CPU авто-фолбэк реально добавлен** (`src.config.resolve_device`): `dense.device`/`rerank.device` резолвятся при `load_config` — `cuda`→`cpu` если cuda недоступна; на GPU-машине вывод не меняется. README §4/§11 больше не врут про фолбэк. Правит багфикс #5 (был только честный коммент, теперь фолбэк).
+- [x] **`make warmup`** (`src/warmup.py`): первый онлайн-прогон качает пиннутые ревизии в кэш. `make predict` форсит `HF_HUB_OFFLINE=1` — на чистой машине без warmup падал «модель не найдена». README §11 обновлён.
+- [x] Счётчик тестов 51→**56** (README §12, submissions.md). README §14.4 «потолок» переформулирован: это потолок *zero-shot ансамбля без обучения на calibration*, не всей задачи. Config hash дрифт (комментарий у device) задокументирован в submissions.md — answer.csv тот же.
+
+### LTR доведён до прод-пути (был только OOF-скрипт)
+
+- [x] `src/ltr.py` — единый источник фич-спеки (`ltr_features`, 18 фич БЕЗ article_id), `LGB_PARAMS` (+`deterministic`/`force_row_wise` для воспроизв. answer.csv), `train_ltr`, `ltr_predict`. `build_ltr_features.py`/`tune_ltr_oof.py` рефакторены на общий код — OOF-число (0.5738) теперь описывает ровно прод-путь. OOF воспроизведён без изменений после унификации.
+- [x] `predict.py`: `rerank.mode=ltr` + CLI `--mode`/`--out`. `make predict-ltr` → `answer_ltr.csv` (учит LGBMRanker на всех 500 cal, применяет к test), не трогает сабмит #1. Механика train+predict проверена на npz (детерминизм подтверждён). Записан в резерв ledger.
+- [x] **Статус:** paired Δ по-прежнему в CI (не значим). Готовая ставка best-of-7, но по ship-правилу проекта — не значимое улучшение.
+
+### Supervised query-to-query label propagation (главный неиспользованный ресурс)
+
+- [x] `src/label_prop.py` + `scripts/tune_label_prop_oof.py`: для held-out запроса ищем ближайшие train-запросы (backend: char-tfidf offline / dense RoSBERTa `--dense`), агрегируем их GT взвешенно по похожести → per-article скор, смешиваем с CE-blend. Честный 5-fold OOF (соседи/метки только из train-фолда). `DenseRetriever.encode_queries` добавлен.
+- [x] **Сырой OOF огромен: char-tfidf blend μ=0.4 → 0.6752, paired Δ=+0.1147 [+0.09, +0.14].** НО декомпозиция вскрыла: бóльшая часть — **запрещённый popularity-prior концентрации 79 статей** (README §3.5): query-agnostic global-prior blend сам даёт **+0.0787** [+0.06, +0.10]. Не переносится на test, эксплуатирует маргинал меток.
+- [x] **Легитимный query-компонент** (char-tfidf нижняя оценка +0.0360; dense +0.0579 prop-vs-prior). Крупнее и значимее незначимого LTR.
+- [x] **Prior-подавленный вариант ПОСТРОЕН И ОТПРАВЛЯЕМ (выбор пользователя β=1).** `lift=prop/(freq+α)^β` делит на глобальную частоту → marginal концентрации убран, остаётся query-conditional. `src/label_prop.label_prop_predict`, `predict.py mode=labelprop`, config-секция `label_prop`, `make predict-labelprop`. Dense-backend (RoSBERTa query-эмбеддинги, `encode_queries`).
+- [x] **Честная nested-CV** (`scripts/eval_labelprop_nested.py`): outer 5-fold оценка, (μ,k,temp) выбираются inner-OOF на train-фолдах, propagation/freq только из train. **MAP@10=0.6349 [0.606, 0.663], paired Δ=+0.0744 [+0.051, +0.099] ЗНАЧИМ.** Консенсус μ=0.4/k=10/temp=2 → config. Число НЕ оптимистично (гиперпараметры не видят outer-test).
+- [x] **answer_labelprop.csv собран** (`make predict-labelprop`, inference ~928s, валидация OK, md5 `e7c226ab`). Отличие от #1: 10/500 идентичных, top-1 сменён 242/500. Записан в резерв как рекомендованный кандидат финальной попытки.
+
+### Приоритет следующего шага
+1. **`make predict-labelprop` → отправить как финальную попытку** (nested Δ=+0.0744 значим, §3.5-compliant). Сильнейший переносимо-правдоподобный вариант. Оговорка: OOF в закрытом мире 79 GT-статей оптимистичен, перенос на test ниже.
+2. `make predict-ltr` — запасная ставка best-of-7 (Δ незначим).
+3. Fine-tune bi/cross-encoder на (query, GT) с hard negatives из top-100 — прямая атака на порядок; только OOF по группам-запросам (не сделано).
+
+---
+
 ## Опциональные / stretch-ветки (только если базовый пайплайн насыщен и есть время)
 
 > Не трогать, пока нет честной таблицы BM25 / char-TFIDF / dense / RRF / reranker. Маржинальны на фоне готового reranker.
