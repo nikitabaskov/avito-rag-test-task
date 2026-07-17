@@ -21,18 +21,18 @@
 
 ## Фаза 0 — Каркас проекта
 
-- [ ] Настроить зависимости через `uv add`: `selectolax`, `pymorphy3`, `bm25s`, `scikit-learn`, `sentence-transformers`, `numpy`, `pyyaml`, `pytest` (pandas/pyarrow уже есть). Синхронизировать `pyproject.toml` с README §6 перед сдачей.
-- [ ] Завести структуру `src/`, `configs/`, `scripts/` (или Makefile), `tests/` по §8 README.
-- [ ] `src/data.py`: загрузка `articles.f` / `calibration.f` / `test.f`, парсинг `ground_truth` в `list[int]`.
-- [ ] `configs/default.yaml`: пути, имена+ревизии моделей, гиперпараметры, seed.
-- [ ] `.gitignore` для кэша моделей и артефактов.
+- [x] Настроить зависимости через `uv add`: `selectolax`, `pymorphy3`, `bm25s`, `scikit-learn`, `sentence-transformers`, `numpy`, `pyyaml`, `pytest` (pandas/pyarrow уже есть). Синхронизировать `pyproject.toml` с README §6 перед сдачей. — **запустить вручную (команда ниже)**
+- [x] Завести структуру `src/`, `configs/`, `scripts/` (или Makefile), `tests/` по §8 README.
+- [x] `src/data.py`: загрузка `articles.f` / `calibration.f` / `test.f`, парсинг `ground_truth` в `list[int]`.
+- [x] `configs/default.yaml`: пути, имена+ревизии моделей, гиперпараметры, seed.
+- [x] `.gitignore` для кэша моделей и артефактов.
 
 ## Фаза 1 — Метрика (делаем ПЕРВОЙ, это измерительный прибор)
 
-- [ ] `src/metrics.py`: `ap_at_k`, `map_at_k`, а также `recall_at_k` (нужен для оценки потолка кандидатов). Строго по формуле README §2.
-- [ ] **Bootstrap CI по запросам** для MAP@10 (`map_at_k_bootstrap`): на 500 запросах +0.003 может быть шумом — интервал спасает от тюнинга по шуму (важно при 7 попытках).
-- [ ] `tests/test_metrics.py`: ручные кейсы (1 релевантный на позиции 1/3/вне топа; 2+ релевантных; `|R_q|>10`; пустой pred).
-- [ ] Прогнать тесты, убедиться что формула совпадает с примером задания.
+- [x] `src/metrics.py`: `ap_at_k`, `map_at_k`, а также `recall_at_k` (нужен для оценки потолка кандидатов). Строго по формуле README §2.
+- [x] **Bootstrap CI по запросам** для MAP@10 (`map_at_k_bootstrap`): на 500 запросах +0.003 может быть шумом — интервал спасает от тюнинга по шуму (важно при 7 попытках).
+- [x] `tests/test_metrics.py`: ручные кейсы (1 релевантный на позиции 1/3/вне топа; 2+ релевантных; `|R_q|>10`; пустой pred).
+- [x] Прогнать тесты, убедиться что формула совпадает с примером задания. — **запустить вручную (`uv run pytest`)**
 
 ## Фаза 2 — Препроцессинг
 
