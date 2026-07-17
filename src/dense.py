@@ -47,6 +47,7 @@ class DenseRetriever:
         self.article_ids: np.ndarray | None = None
         self._emb: np.ndarray | None = None          # (n_passages, dim), L2-норм
         self._starts: np.ndarray | None = None        # начала пассажей каждой статьи
+        self.passages_raw: list[str] = []             # текст пассажей без префикса (для reranker)
 
     def _encode(self, texts: list[str]) -> np.ndarray:
         return self.model.encode(
@@ -60,15 +61,18 @@ class DenseRetriever:
     def fit(self, docs: list[ArticleDoc]) -> "DenseRetriever":
         self.article_ids = np.array([d.article_id for d in docs])
         passages: list[str] = []
+        raw: list[str] = []
         starts: list[int] = []
         for d in docs:
             starts.append(len(passages))
-            passages.append(self.passage_prefix + d.title)  # чистый title-пассаж
+            raw.append(d.title)  # чистый title-пассаж
+            passages.append(self.passage_prefix + d.title)
             for c in d.chunks:
-                passages.append(
-                    self.passage_prefix + _chunk_passage(d.title, c.heading, c.text)
-                )
+                txt = _chunk_passage(d.title, c.heading, c.text)
+                raw.append(txt)
+                passages.append(self.passage_prefix + txt)
         self._starts = np.array(starts, dtype=np.int64)
+        self.passages_raw = raw
         self._emb = self._encode(passages)
         return self
 
@@ -79,6 +83,22 @@ class DenseRetriever:
         sims = qemb @ self._emb.T                     # (nq, n_passages)
         # max по пассажам каждой статьи (пассажи contiguous по статьям)
         return np.maximum.reduceat(sims, self._starts, axis=1)
+
+    def best_passage_idx(self, queries: list[str]) -> np.ndarray:
+        """(n_queries × n_docs): индекс лучшего пассажа статьи для запроса.
+
+        Нужен reranker'у: `passages_raw[idx]` = title+heading+чанк с макс. dense-сходством.
+        """
+        q = [self.query_prefix + preprocess_query(x) for x in queries]
+        sims = self._encode(q) @ self._emb.T
+        n = len(self._starts)
+        npass = sims.shape[1]
+        out = np.empty((len(queries), n), dtype=np.int64)
+        for a in range(n):
+            s = int(self._starts[a])
+            e = int(self._starts[a + 1]) if a + 1 < n else npass
+            out[:, a] = s + np.argmax(sims[:, s:e], axis=1)
+        return out
 
     def search(self, query: str, top_k: int = 50) -> list[tuple[int, float]]:
         scores = self.score_matrix([query])[0]

@@ -48,10 +48,19 @@ fusion:
   top_n: 100              # кандидатов в reranker (Фаза 6)
 
 rerank:
+  enabled: false          # Фаза 6: reranker не улучшил фьюжн (MAP в CI, R@10 просел) — выключен
   model_name: BAAI/bge-reranker-v2-m3
   model_revision: null
   top_n: 100
   final_k: 10
+  batch_size: 64
+  device: cuda
+  tune_top_n: [50, 100]   # перебор N в scripts/tune_rerank
+  candidates:             # reranker-кандидаты (README §6.1)
+    - model_name: BAAI/bge-reranker-v2-m3
+      max_length: 512
+    - model_name: DiTy/cross-encoder-russian-msmarco
+      max_length: 512
 
 eval:
   k: 10
