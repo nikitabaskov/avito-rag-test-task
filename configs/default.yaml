@@ -8,8 +8,12 @@ paths:
   answer_out: answer.csv
 
 preprocess:
-  chunk_size_tokens: 384
-  chunk_overlap_tokens: 64
+  # ВНИМАНИЕ: размер в СЛОВАХ (text.split()), не в subword-токенах. Замер (RoSBERTa
+  # tokenizer, ≈1.46 tok/слово RU): 384 слова → p90=560, max=963 токена; 12% пассажей
+  # >512 и молча обрезаются моделью. Ре-чанкинг под токены = ре-тюнинг весов + новый
+  # сабмит (см. TODO Фаза 11, тяжёлая секция) — здесь не трогаем ради воспроизв. #1.
+  chunk_size_words: 384
+  chunk_overlap_words: 64
   placeholder_pattern: "<[A-ZА-Я_]+>"
   placeholder_token: "plhtoken"
 
@@ -28,7 +32,7 @@ dense:
   query_prefix: "search_query: "
   passage_prefix: "search_document: "
   batch_size: 32
-  device: cuda            # фолбэк на cpu — корпус мал
+  device: cuda            # для CPU-машины поставить cpu вручную (авто-фолбэка нет)
   # Кандидаты для dense-ablation (README §6.1), запуск: python -m src.evaluate --dense
   candidates:
     - model_name: intfloat/multilingual-e5-large
@@ -65,7 +69,7 @@ fusion:
     bge_sparse: 0.83
     bge_colbert: 0.22
   rrf_cutoff: 100         # ранговый отсечка RRF (хвост за top-100 вклада не даёт)
-  top_n: 100              # кандидатов в reranker (Фаза 6)
+  top_n: 100              # кандидатов фьюжна в reranker/CE-blend (единственный живой; читается predict/error_analysis/tune_ce_blend)
   # e5 (Фаза 7) и bge-m3 (итерация 2) как доп. dense-ветки — на test прироста нет
 
 rerank:
@@ -74,7 +78,6 @@ rerank:
   blend_lambda: 0.4       # tuned на train/dev (dev=0.562, train-holdout=0.560)
   model_name: BAAI/bge-reranker-v2-m3
   model_revision: 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e  # пин HF-ревизии (Фаза 9)
-  top_n: 100
   final_k: 10
   batch_size: 64
   device: cuda

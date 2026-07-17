@@ -83,12 +83,19 @@ def tune_bm25(
     return best
 
 
-def build_dense(cfg, docs, model_name=None, prefixes=None):
+_UNSET = object()
+
+
+def build_dense(cfg, docs, model_name=None, prefixes=None, revision=_UNSET):
     from .dense import DenseRetriever
 
     d = cfg["dense"]
+    # Дефолтная модель — берём её пин из конфига. Override без явной revision →
+    # None (пин RoSBERTa не относится к e5, иначе фейл загрузки, баг #3).
+    if revision is _UNSET:
+        revision = d.get("model_revision") if model_name is None else None
     return DenseRetriever(
-        model_name or d["model_name"], d.get("model_revision"),
+        model_name or d["model_name"], revision,
         (prefixes or (d["query_prefix"], d["passage_prefix"]))[0],
         (prefixes or (d["query_prefix"], d["passage_prefix"]))[1],
         d.get("batch_size", 32), device=d.get("device"),
@@ -106,7 +113,8 @@ def eval_dense_and_fusion(docs, queries, gts, cfg, seed, bm25, char) -> None:
     primary = None
     for m in models:
         r = build_dense(cfg, docs, m["model_name"],
-                        (m.get("query_prefix", "query: "), m.get("passage_prefix", "passage: ")))
+                        (m.get("query_prefix", "query: "), m.get("passage_prefix", "passage: ")),
+                        revision=m.get("model_revision"))
         if m["model_name"] == d["model_name"]:
             primary = r
         print(_fmt_row(f"dense {m['model_name'].split('/')[-1]}",

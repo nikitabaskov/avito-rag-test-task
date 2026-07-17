@@ -37,10 +37,20 @@ class BGEM3Retriever:
     ):
         from FlagEmbedding import BGEM3FlagModel
 
+        # FlagEmbedding.get_model зовёт snapshot_download БЕЗ revision, а **kwargs
+        # до загрузки не доходят — пин через BGEM3FlagModel(revision=...) невозможен.
+        # Поэтому качаем точный коммит сами и отдаём локальный путь: get_model видит
+        # os.path.exists и грузит ровно эту ревизию (offline после первой загрузки).
+        model_ref = model_name
+        if revision:
+            from huggingface_hub import snapshot_download
+
+            model_ref = snapshot_download(repo_id=model_name, revision=revision)
+
         kw = {"use_fp16": use_fp16}
         if device:
             kw["devices"] = device
-        self.model = BGEM3FlagModel(model_name, **kw)
+        self.model = BGEM3FlagModel(model_ref, **kw)
         self.batch_size = batch_size
         self.doc_max_length = doc_max_length
         self.query_max_length = query_max_length

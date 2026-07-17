@@ -155,9 +155,10 @@ def build_article_doc(
     placeholder_token: str = _DEFAULT_PLACEHOLDER_TOKEN,
     chunk_size: int = 384,
     chunk_overlap: int = 64,
+    placeholder_re: re.Pattern[str] = _DEFAULT_PLACEHOLDER_RE,
 ) -> ArticleDoc:
-    title = normalize_placeholders(title or "", placeholder_token).strip()
-    body_norm = normalize_placeholders(body_html or "", placeholder_token)
+    title = normalize_placeholders(title or "", placeholder_token, placeholder_re).strip()
+    body_norm = normalize_placeholders(body_html or "", placeholder_token, placeholder_re)
     sections = html_clean.parse_sections(body_norm)
     body_text = " ".join(
         p for h, t in sections for p in ((h, t) if h else (t,)) if p
@@ -178,11 +179,14 @@ def build_article_docs(
     """Прогнать весь корпус articles.f в список ArticleDoc."""
     pp = (cfg or {}).get("preprocess", {}) if cfg else {}
     token = pp.get("placeholder_token", _DEFAULT_PLACEHOLDER_TOKEN)
-    size = pp.get("chunk_size_tokens", 384)
-    overlap = pp.get("chunk_overlap_tokens", 64)
+    # размер в СЛОВАХ (не subword-токенах) — см. коммент в configs/default.yaml
+    size = pp.get("chunk_size_words", pp.get("chunk_size_tokens", 384))
+    overlap = pp.get("chunk_overlap_words", pp.get("chunk_overlap_tokens", 64))
+    pat = pp.get("placeholder_pattern")
+    placeholder_re = re.compile(pat) if pat else _DEFAULT_PLACEHOLDER_RE
     return [
         build_article_doc(
-            row.article_id, row.title, row.body, token, size, overlap
+            row.article_id, row.title, row.body, token, size, overlap, placeholder_re
         )
         for row in articles.itertuples(index=False)
     ]

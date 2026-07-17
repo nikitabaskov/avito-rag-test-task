@@ -147,9 +147,10 @@ def main() -> None:
     args = p.parse_args()
 
     cfg = load_config(args.config) if args.config else load_config()
-    out_path = cfg["paths"]["answer_out"]
-    a = load_articles()
-    test = load_test()
+    paths = cfg["paths"]
+    out_path = paths["answer_out"]
+    a = load_articles(path=paths.get("articles"))
+    test = load_test(path=paths.get("test"))
     article_ids = set(int(x) for x in a["article_id"].tolist())
     expected = set(int(x) for x in test["query_id"].tolist())
     k = cfg["rerank"].get("final_k", 10)
