@@ -141,3 +141,20 @@ def test_rrf_cutoff_zeroes_tail():
     # rank3,4 обрезаны → вклад 0
     assert fused[0, 2] == 0.0 and fused[0, 3] == 0.0
     assert fused[0, 0] > 0.0
+
+
+# --------------------------------------------------------------------------- #
+# CE-blend
+# --------------------------------------------------------------------------- #
+def test_ce_blend_lambda_extremes():
+    import numpy as np
+    from src.rerank import ce_blend_predict
+
+    ids = np.array([10, 20, 30])
+    top_idx = np.array([[0, 1, 2]])
+    fus = np.array([[0.9, 0.5, 0.1]])   # fusion любит doc0
+    ce = np.array([[0.1, 0.5, 0.9]])    # CE любит doc2
+    # λ=0 → чистый fusion → doc0(id10) первый
+    assert ce_blend_predict(ids, top_idx, fus, ce, 0.0, 3)[0][0] == 10
+    # λ=1 → чистый CE → doc2(id30) первый
+    assert ce_blend_predict(ids, top_idx, fus, ce, 1.0, 3)[0][0] == 30

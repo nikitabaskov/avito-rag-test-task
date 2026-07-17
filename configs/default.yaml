@@ -39,16 +39,19 @@ dense:
       passage_prefix: "search_document: "
 
 fusion:
-  rrf_k: 10               # tuned на train/dev calibration (Фаза 5)
+  rrf_k: 10               # tuned на train/dev calibration (Фаза 5, re-tune Фаза 7)
   weights:
-    bm25: 0.84
-    char_tfidf: 0.70
-    dense: 1.47          # dense весит больше — сильнейшая ветка
-  rrf_cutoff: null        # ранговый отсечка RRF (null = весь корпус; тюнинг выбрал весь)
+    bm25: 0.76
+    char_tfidf: 0.94
+    dense: 1.30          # dense весит больше — сильнейшая ветка
+  rrf_cutoff: 100         # ранговый отсечка RRF (хвост за top-100 вклада не даёт)
   top_n: 100              # кандидатов в reranker (Фаза 6)
+  # e5 как 2-я dense-ветка проверен (Фаза 7) — прироста нет (ошибки коррелируют с RoSBERTa)
 
 rerank:
-  enabled: false          # Фаза 6: reranker не улучшил фьюжн (MAP в CI, R@10 просел) — выключен
+  enabled: true           # CE-blend (не жёсткий reorder) — +0.057 MAP@10 (Фаза 7)
+  mode: blend             # blended = (1-λ)·fusion + λ·CE, min-max норм per-query
+  blend_lambda: 0.4       # tuned на train/dev (dev=0.562, train-holdout=0.560)
   model_name: BAAI/bge-reranker-v2-m3
   model_revision: null
   top_n: 100

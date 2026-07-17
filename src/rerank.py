@@ -42,6 +42,50 @@ class CrossEncoderReranker:
         )
 
 
+def ce_materials(
+    fusion: RRFFusion,
+    dense: DenseRetriever,
+    reranker: CrossEncoderReranker,
+    queries: list[str],
+    top_n: int = 100,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Сырьё для CE-blend: (top_idx, fusion_scores_top, ce_scores_top).
+
+    Считаем CE один раз; смешение по λ потом дёшево (без повторного инференса).
+    """
+    fused = fusion.score_matrix(queries)
+    top_idx = np.argsort(-fused, axis=1)[:, :top_n]
+    best_pass = dense.best_passage_idx(queries)
+    pairs: list[tuple[str, str]] = []
+    for qi, query in enumerate(queries):
+        qn = preprocess_query(query)
+        for di in top_idx[qi]:
+            pairs.append((qn, dense.passages_raw[best_pass[qi, di]]))
+    ce = reranker.score(pairs).reshape(len(queries), top_n)
+    fus_top = np.take_along_axis(fused, top_idx, axis=1)
+    return top_idx, fus_top, ce
+
+
+def _minmax(x: np.ndarray) -> np.ndarray:
+    lo = x.min(axis=1, keepdims=True)
+    hi = x.max(axis=1, keepdims=True)
+    return (x - lo) / np.clip(hi - lo, 1e-9, None)
+
+
+def ce_blend_predict(
+    ids: np.ndarray,
+    top_idx: np.ndarray,
+    fus_top: np.ndarray,
+    ce_top: np.ndarray,
+    lam: float,
+    final_k: int = 10,
+) -> list[list[int]]:
+    """Смешать fusion и CE (min-max норм per-query): (1-λ)·fusion + λ·CE, top-k."""
+    blended = (1 - lam) * _minmax(fus_top) + lam * _minmax(ce_top)
+    order = np.argsort(-blended, axis=1)[:, :final_k]
+    return [[int(ids[top_idx[qi, j]]) for j in order[qi]] for qi in range(len(order))]
+
+
 def rerank_predict(
     fusion: RRFFusion,
     dense: DenseRetriever,
