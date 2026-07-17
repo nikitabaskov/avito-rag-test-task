@@ -58,9 +58,12 @@
 
 ## Фаза 4 — Dense bi-encoder
 
-- [ ] `src/dense.py`: инференс sentence-transformers, эмбеддинги статей (title + чанки) и запросов, cosine (numpy brute-force). Score = max по чанкам + вклад title. Учесть префиксы (`query:`/`passage:` для e5).
-- [ ] Сравнить 2–3 модели-кандидата (README §6.1) по MAP@10 dense-only.
-- [ ] **Чекпоинт: MAP@10 dense-only в ablation-таблицу.**
+- [x] `src/dense.py`: инференс sentence-transformers, эмбеддинги статей (title + чанки) и запросов, cosine (numpy brute-force). Score = max по пассажам (title + heading-aware чанки `title.heading.text`). Префиксы из конфига.
+- [x] Сравнить 2–3 модели-кандидата (README §6.1) по MAP@10 dense-only (`python -m src.evaluate --dense`, GPU RTX 5070 Ti).
+- [x] **Чекпоинт: MAP@10 dense-only в ablation-таблицу:**
+  - **ru-en-RoSBERTa MAP@10=0.417 [0.384, 0.449] · R@10=0.723 · R@50=0.954** ← лидер (русскоязычная), выбран дефолтом
+  - multilingual-e5-large MAP@10=0.361 [0.331, 0.391] · R@10=0.673 · R@50=0.924
+  - Dense обходит оба лексических (char-TFIDF 0.355, BM25 tuned 0.326). R@50=0.954 — потолок кандидатов вырос. Все три ветки дополняющие → RRF (Фаза 5).
 
 ## Фаза 5 — Гибрид (RRF)
 

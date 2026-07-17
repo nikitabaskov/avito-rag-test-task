@@ -1,0 +1,86 @@
+"""Dense bi-encoder retrieval (TODO Фаза 4).
+
+sentence-transformers, эмбеддинги статей (title + heading-aware чанки) и запросов,
+косинус brute-force numpy (корпус 793 — матрица тривиальна, FAISS не нужен).
+
+Score статьи = max по её пассажам (title + чанки). Каждый чанк несёт контекст:
+`title . heading . text` — заголовок ценнее слепого окна для HTML-справки.
+
+e5-семейство требует префиксы `query:` / `passage:` — задаются в конфиге.
+Ревизии моделей пиним для воспроизводимости (config `model_revision`).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from sentence_transformers import SentenceTransformer
+
+from .preprocess import ArticleDoc, preprocess_query
+
+
+def _chunk_passage(title: str, heading: str | None, text: str) -> str:
+    parts = [title]
+    if heading:
+        parts.append(heading)
+    if text:
+        parts.append(text)
+    return ". ".join(p for p in parts if p)
+
+
+class DenseRetriever:
+    def __init__(
+        self,
+        model_name: str,
+        revision: str | None = None,
+        query_prefix: str = "query: ",
+        passage_prefix: str = "passage: ",
+        batch_size: int = 32,
+        device: str | None = None,
+        max_seq_length: int | None = None,
+    ):
+        self.model = SentenceTransformer(model_name, revision=revision, device=device)
+        if max_seq_length:
+            self.model.max_seq_length = max_seq_length
+        self.query_prefix = query_prefix
+        self.passage_prefix = passage_prefix
+        self.batch_size = batch_size
+        self.article_ids: np.ndarray | None = None
+        self._emb: np.ndarray | None = None          # (n_passages, dim), L2-норм
+        self._starts: np.ndarray | None = None        # начала пассажей каждой статьи
+
+    def _encode(self, texts: list[str]) -> np.ndarray:
+        return self.model.encode(
+            texts,
+            batch_size=self.batch_size,
+            normalize_embeddings=True,
+            convert_to_numpy=True,
+            show_progress_bar=False,
+        ).astype(np.float32)
+
+    def fit(self, docs: list[ArticleDoc]) -> "DenseRetriever":
+        self.article_ids = np.array([d.article_id for d in docs])
+        passages: list[str] = []
+        starts: list[int] = []
+        for d in docs:
+            starts.append(len(passages))
+            passages.append(self.passage_prefix + d.title)  # чистый title-пассаж
+            for c in d.chunks:
+                passages.append(
+                    self.passage_prefix + _chunk_passage(d.title, c.heading, c.text)
+                )
+        self._starts = np.array(starts, dtype=np.int64)
+        self._emb = self._encode(passages)
+        return self
+
+    def score_matrix(self, queries: list[str]) -> np.ndarray:
+        """(n_queries × n_docs): max косинус по пассажам каждой статьи."""
+        q = [self.query_prefix + preprocess_query(x) for x in queries]
+        qemb = self._encode(q)                       # (nq, dim)
+        sims = qemb @ self._emb.T                     # (nq, n_passages)
+        # max по пассажам каждой статьи (пассажи contiguous по статьям)
+        return np.maximum.reduceat(sims, self._starts, axis=1)
+
+    def search(self, query: str, top_k: int = 50) -> list[tuple[int, float]]:
+        scores = self.score_matrix([query])[0]
+        order = np.argsort(-scores)[:top_k]
+        return [(int(self.article_ids[i]), float(scores[i])) for i in order]

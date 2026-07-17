@@ -9,8 +9,9 @@
 
 from __future__ import annotations
 
+import argparse
+
 import numpy as np
-import pandas as pd
 
 from .config import load_config
 from .data import load_articles, load_calibration
@@ -82,7 +83,32 @@ def tune_bm25(
     return best
 
 
+def eval_dense_models(docs, queries, gts, cfg, seed) -> None:
+    """Сравнить dense-модели-кандидаты (README §6.1). Требует загрузку весов."""
+    from .dense import DenseRetriever
+
+    d = cfg["dense"]
+    models = d.get(
+        "candidates",
+        [{"model_name": d["model_name"], "revision": d.get("model_revision"),
+          "query_prefix": d["query_prefix"], "passage_prefix": d["passage_prefix"]}],
+    )
+    print("\n=== Dense-only ablation (Фаза 4) ===")
+    for m in models:
+        r = DenseRetriever(
+            m["model_name"], m.get("revision"),
+            m.get("query_prefix", "query: "), m.get("passage_prefix", "passage: "),
+            d.get("batch_size", 32), device=d.get("device"),
+        ).fit(docs)
+        name = m["model_name"].split("/")[-1]
+        print(_fmt_row(f"dense {name}", eval_retriever(r, queries, gts, seed)))
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dense", action="store_true", help="прогнать dense-модели (качает веса)")
+    args = parser.parse_args()
+
     cfg = load_config()
     seed = cfg.get("seed", 42)
     articles = load_articles()
@@ -118,6 +144,9 @@ def main() -> None:
         k1=best["k1"], b=best["b"], title_weight=best["title_weight"]
     ).fit(docs)
     print(_fmt_row("BM25 (tuned, full cal)", eval_retriever(tuned, queries, gts, seed)))
+
+    if args.dense:
+        eval_dense_models(docs, queries, gts, cfg, seed)
 
 
 if __name__ == "__main__":

@@ -23,11 +23,20 @@ lexical:
     analyzer: char_wb
 
 dense:
-  model_name: intfloat/multilingual-e5-large
+  model_name: ai-forever/ru-en-RoSBERTa  # лучший dense-only на calibration (Фаза 4)
   model_revision: null
-  query_prefix: "query: "
-  passage_prefix: "passage: "
+  query_prefix: "search_query: "
+  passage_prefix: "search_document: "
   batch_size: 32
+  device: cuda            # фолбэк на cpu — корпус мал
+  # Кандидаты для dense-ablation (README §6.1), запуск: python -m src.evaluate --dense
+  candidates:
+    - model_name: intfloat/multilingual-e5-large
+      query_prefix: "query: "
+      passage_prefix: "passage: "
+    - model_name: ai-forever/ru-en-RoSBERTa
+      query_prefix: "search_query: "
+      passage_prefix: "search_document: "
 
 fusion:
   rrf_k: 60
