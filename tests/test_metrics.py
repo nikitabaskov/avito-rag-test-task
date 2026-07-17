@@ -8,6 +8,7 @@ from src.metrics import (
     ap_at_k,
     map_at_k,
     map_at_k_bootstrap,
+    map_at_k_bootstrap_paired,
     mean_recall_at_k,
     recall_at_k,
 )
@@ -63,11 +64,22 @@ def test_ap_empty_relevant():
 
 
 def test_ap_ignores_duplicates_beyond_first_hit():
-    # Дубли в pred не должны накручивать (реальный answer.csv их не содержит,
-    # но метрика не должна ломаться). Второй 10 на позиции 2 снова "hit".
-    # pos1: 1/1 ; pos2: 2/2 ; sum=2 ; denom=1 -> 2.0  (без дедупа завышает!)
-    # Проверяем что при валидном (без дублей) входе всё корректно:
-    assert ap_at_k([10, 20], {10}, k=10) == pytest.approx(1.0)
+    # Дубли в pred НЕ должны накручивать (реальный answer.csv их не содержит,
+    # но метрика — измерительный прибор, обязана держать AP ∈ [0,1]).
+    # Без дедупа: pos1 1/1 + pos2 2/2 = 2, denom=1 -> 2.0. С дедупом -> 1.0.
+    assert ap_at_k([10, 10], {10}, k=10) == pytest.approx(1.0)
+
+
+def test_ap_duplicate_relevant_mid_list():
+    # Второй релевант 30 на позиции 4; дубль 10 на позиции 3 не создаёт новый hit.
+    # pos1(10): 1/1 ; pos4(30): 2/4 ; sum=1.5 ; denom=2 -> 0.75
+    assert ap_at_k([10, 20, 10, 30], {10, 30}, k=10) == pytest.approx(0.75)
+
+
+def test_recall_ignores_duplicates():
+    # Дубль релеванта не должен давать recall > 1.
+    assert recall_at_k([10, 10], {10}, k=10) == pytest.approx(1.0)
+    assert recall_at_k([10, 10, 20], {10, 20}, k=10) == pytest.approx(1.0)
 
 
 def test_ap_k_truncation():
@@ -159,6 +171,30 @@ def test_bootstrap_zero_width_when_all_equal():
     assert point == pytest.approx(1.0)
     assert lo == pytest.approx(1.0)
     assert hi == pytest.approx(1.0)
+
+
+def test_bootstrap_paired_point_is_map_delta():
+    # Δ точка == MAP(a) − MAP(b)
+    a = [[10, 20], [10, 20], [30, 40]]
+    b = [[20, 10], [10, 20], [40, 30]]
+    rels = [{10}, {10}, {30}]
+    point, lo, hi = map_at_k_bootstrap_paired(a, b, rels, n_boot=500, seed=1)
+    assert point == pytest.approx(map_at_k(a, rels, 10) - map_at_k(b, rels, 10))
+    assert lo <= point <= hi
+
+
+def test_bootstrap_paired_identical_zero():
+    # Одинаковые системы → Δ=0, CI вырожден в 0
+    a = [[10, 20], [30, 40]]
+    rels = [{10}, {30}]
+    point, lo, hi = map_at_k_bootstrap_paired(a, a, rels, n_boot=300, seed=3)
+    assert point == pytest.approx(0.0)
+    assert lo == pytest.approx(0.0) and hi == pytest.approx(0.0)
+
+
+def test_bootstrap_paired_length_mismatch():
+    with pytest.raises(ValueError):
+        map_at_k_bootstrap_paired([[1]], [[1]], [{1}, {2}])
 
 
 def test_math_import_used():

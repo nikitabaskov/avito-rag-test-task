@@ -38,10 +38,12 @@ def ap_at_k(predicted: Predicted, relevant: Relevant, k: int = 10) -> float:
 
     hits = 0
     score = 0.0
+    seen: set[int] = set()  # дубли в predicted не должны накручивать (AP ∈ [0,1])
     for i, doc in enumerate(predicted[:k], start=1):
-        if doc in rel_set:
+        if doc in rel_set and doc not in seen:
+            seen.add(doc)
             hits += 1
-            score += hits / i  # Precision@i в момент попадания
+            score += hits / i  # Precision@i в момент первого попадания
 
     denom = min(len(rel_set), k)
     return score / denom
@@ -74,7 +76,7 @@ def recall_at_k(predicted: Predicted, relevant: Relevant, k: int = 10) -> float:
     rel_set = set(relevant)
     if not rel_set:
         return 0.0
-    found = sum(1 for doc in predicted[:k] if doc in rel_set)
+    found = len({doc for doc in predicted[:k] if doc in rel_set})  # дедуп: recall ∈ [0,1]
     return found / len(rel_set)
 
 
@@ -132,4 +134,43 @@ def map_at_k_bootstrap(
     alpha = (1.0 - ci) / 2.0
     lo = float(np.quantile(boot_means, alpha))
     hi = float(np.quantile(boot_means, 1.0 - alpha))
+    return point, lo, hi
+
+
+def map_at_k_bootstrap_paired(
+    preds_a: Sequence[Predicted],
+    preds_b: Sequence[Predicted],
+    relevants: Sequence[Relevant],
+    k: int = 10,
+    n_boot: int = 2000,
+    ci: float = 0.95,
+    seed: int = 42,
+) -> tuple[float, float, float]:
+    """Paired bootstrap разности MAP@k двух систем на ОДНИХ запросах.
+
+    Для сравнения систем нужен CI парной разности Δ_i = AP_a(i) − AP_b(i), а не
+    пересечение двух независимых MAP-интервалов (системы оценены на тех же запросах,
+    ошибки скоррелированы — независимые CI переоценивают неопределённость разности).
+
+    Returns:
+        (delta_point, ci_low, ci_high). Δ значим ⇔ 0 вне [lo, hi].
+    """
+    n = len(relevants)
+    if not (len(preds_a) == len(preds_b) == n):
+        raise ValueError("preds_a, preds_b, relevants разной длины")
+    if n == 0:
+        return 0.0, 0.0, 0.0
+
+    da = np.array([ap_at_k(p, r, k) for p, r in zip(preds_a, relevants)], dtype=float)
+    db = np.array([ap_at_k(p, r, k) for p, r in zip(preds_b, relevants)], dtype=float)
+    delta = da - db
+    point = float(delta.mean())
+
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n, size=(n_boot, n))
+    boot = delta[idx].mean(axis=1)
+
+    alpha = (1.0 - ci) / 2.0
+    lo = float(np.quantile(boot, alpha))
+    hi = float(np.quantile(boot, 1.0 - alpha))
     return point, lo, hi
