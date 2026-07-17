@@ -11,6 +11,7 @@ preprocess:
   chunk_size_tokens: 384
   chunk_overlap_tokens: 64
   placeholder_pattern: "<[A-ZА-Я_]+>"
+  placeholder_token: "plhtoken"
 
 lexical:
   bm25:
