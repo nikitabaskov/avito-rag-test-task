@@ -100,6 +100,48 @@ class DenseRetriever:
             out[:, a] = s + np.argmax(sims[:, s:e], axis=1)
         return out
 
+    def passage_topk_scores(self, queries: list[str], k: int = 2) -> np.ndarray:
+        """(n_queries × n_docs × k): top-k косинусов пассажей статьи, убыв.
+
+        Для LTR-фич: dense_max (k=0), dense_2nd (k=1), их разрыв — сигнал «одна
+        секция совпала случайно» vs «статья вся про запрос». Недостающие слоты = NaN.
+        """
+        q = [self.query_prefix + preprocess_query(x) for x in queries]
+        sims = self._encode(q) @ self._emb.T
+        n = len(self._starts)
+        npass = sims.shape[1]
+        out = np.full((len(queries), n, k), np.nan, dtype=np.float32)
+        for a in range(n):
+            s = int(self._starts[a])
+            e = int(self._starts[a + 1]) if a + 1 < n else npass
+            block = np.sort(sims[:, s:e], axis=1)[:, ::-1]      # убыв.
+            kk = min(k, e - s)
+            out[:, a, :kk] = block[:, :kk]
+        return out
+
+    def top_passages_idx(self, queries: list[str], m: int = 3) -> np.ndarray:
+        """(n_queries × n_docs × m): глобальные индексы top-m пассажей статьи.
+
+        Для multi-passage CE: reranker увидит несколько секций длинной статьи, а не
+        только лучшую по dense (баг: dense мог выбрать не ту секцию, README §3.4).
+        Пустые слоты (у статьи < m пассажей) = -1. Порядок внутри m неважен —
+        агрегация (max/mean/logsumexp) симметрична.
+        """
+        q = [self.query_prefix + preprocess_query(x) for x in queries]
+        sims = self._encode(q) @ self._emb.T             # (nq, n_passages)
+        n = len(self._starts)
+        npass = sims.shape[1]
+        out = np.full((len(queries), n, m), -1, dtype=np.int64)
+        for a in range(n):
+            s = int(self._starts[a])
+            e = int(self._starts[a + 1]) if a + 1 < n else npass
+            cnt = e - s
+            k = min(m, cnt)
+            block = sims[:, s:e]                          # (nq, cnt)
+            top = np.argpartition(-block, k - 1, axis=1)[:, :k]  # (nq, k), без сортировки
+            out[:, a, :k] = s + top
+        return out
+
     def search(self, query: str, top_k: int = 50) -> list[tuple[int, float]]:
         scores = self.score_matrix([query])[0]
         order = np.argsort(-scores)[:top_k]

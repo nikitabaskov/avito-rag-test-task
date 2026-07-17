@@ -66,6 +66,70 @@ def ce_materials(
     return top_idx, fus_top, ce
 
 
+def ce_materials_multi(
+    fusion: RRFFusion,
+    dense: DenseRetriever,
+    reranker: CrossEncoderReranker,
+    queries: list[str],
+    top_n: int = 100,
+    m: int = 3,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Multi-passage сырьё: (top_idx, fus_top, ce_pass).
+
+    ce_pass: (nq × top_n × m) сырые CE-скоры top-m пассажей каждого кандидата;
+    NaN в пустых слотах. Агрегация (max/mean/logsumexp/blend) — дёшево поверх,
+    CE-инференс один раз. m=1 воспроизводит одно-пассажный ce_materials.
+    """
+    fused = fusion.score_matrix(queries)
+    top_idx = np.argsort(-fused, axis=1)[:, :top_n]           # (nq, top_n)
+    pass_idx = dense.top_passages_idx(queries, m)             # (nq, n_docs, m)
+    # выбрать пассажи только кандидатов фьюжна
+    cand = np.take_along_axis(pass_idx, top_idx[:, :, None], axis=1)  # (nq, top_n, m)
+
+    nq = len(queries)
+    pairs: list[tuple[str, str]] = []
+    meta: list[tuple[int, int, int]] = []
+    for qi in range(nq):
+        qn = preprocess_query(queries[qi])
+        for j in range(top_n):
+            for mm in range(m):
+                pj = int(cand[qi, j, mm])
+                if pj >= 0:
+                    pairs.append((qn, dense.passages_raw[pj]))
+                    meta.append((qi, j, mm))
+    scores = reranker.score(pairs)
+
+    ce_pass = np.full((nq, top_n, m), np.nan, dtype=np.float32)
+    for (qi, j, mm), s in zip(meta, scores):
+        ce_pass[qi, j, mm] = s
+    fus_top = np.take_along_axis(fused, top_idx, axis=1)
+    return top_idx, fus_top, ce_pass
+
+
+def agg_ce(ce_pass: np.ndarray, method: str = "max", alpha: float = 0.5) -> np.ndarray:
+    """Свернуть (nq × top_n × m) в (nq × top_n). NaN-слоты игнорируются.
+
+    method: `max` (одно-пассажный эквивалент), `mean`, `logsumexp`,
+    `blend` = α·max + (1−α)·mean.
+    """
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN строк нет (top_idx валиден)
+        if method == "max":
+            return np.nanmax(ce_pass, axis=2)
+        if method == "mean":
+            return np.nanmean(ce_pass, axis=2)
+        if method == "blend":
+            return alpha * np.nanmax(ce_pass, axis=2) + (1 - alpha) * np.nanmean(ce_pass, axis=2)
+        if method == "logsumexp":
+            mx = np.nanmax(ce_pass, axis=2, keepdims=True)
+            ex = np.exp(ce_pass - mx)                     # NaN остаётся NaN
+            s = np.nansum(ex, axis=2)
+            return (mx[..., 0] + np.log(s))
+    raise ValueError(f"agg method {method!r} не поддержан")
+
+
 def _minmax(x: np.ndarray) -> np.ndarray:
     lo = x.min(axis=1, keepdims=True)
     hi = x.max(axis=1, keepdims=True)
