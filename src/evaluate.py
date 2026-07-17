@@ -83,25 +83,42 @@ def tune_bm25(
     return best
 
 
-def eval_dense_models(docs, queries, gts, cfg, seed) -> None:
-    """Сравнить dense-модели-кандидаты (README §6.1). Требует загрузку весов."""
+def build_dense(cfg, docs, model_name=None, prefixes=None):
     from .dense import DenseRetriever
 
     d = cfg["dense"]
-    models = d.get(
-        "candidates",
-        [{"model_name": d["model_name"], "revision": d.get("model_revision"),
-          "query_prefix": d["query_prefix"], "passage_prefix": d["passage_prefix"]}],
-    )
+    return DenseRetriever(
+        model_name or d["model_name"], d.get("model_revision"),
+        (prefixes or (d["query_prefix"], d["passage_prefix"]))[0],
+        (prefixes or (d["query_prefix"], d["passage_prefix"]))[1],
+        d.get("batch_size", 32), device=d.get("device"),
+    ).fit(docs)
+
+
+def eval_dense_and_fusion(docs, queries, gts, cfg, seed, bm25, char) -> None:
+    """Dense-ablation (README §6.1) + RRF-фьюжн. Требует загрузку весов."""
+    from .fusion import RRFFusion
+
+    d = cfg["dense"]
+    models = d.get("candidates", [{"model_name": d["model_name"],
+        "query_prefix": d["query_prefix"], "passage_prefix": d["passage_prefix"]}])
     print("\n=== Dense-only ablation (Фаза 4) ===")
+    primary = None
     for m in models:
-        r = DenseRetriever(
-            m["model_name"], m.get("revision"),
-            m.get("query_prefix", "query: "), m.get("passage_prefix", "passage: "),
-            d.get("batch_size", 32), device=d.get("device"),
-        ).fit(docs)
-        name = m["model_name"].split("/")[-1]
-        print(_fmt_row(f"dense {name}", eval_retriever(r, queries, gts, seed)))
+        r = build_dense(cfg, docs, m["model_name"],
+                        (m.get("query_prefix", "query: "), m.get("passage_prefix", "passage: ")))
+        if m["model_name"] == d["model_name"]:
+            primary = r
+        print(_fmt_row(f"dense {m['model_name'].split('/')[-1]}",
+                       eval_retriever(r, queries, gts, seed)))
+    if primary is None:
+        primary = build_dense(cfg, docs)
+
+    f = cfg["fusion"]
+    w = [f["weights"]["bm25"], f["weights"]["char_tfidf"], f["weights"]["dense"]]
+    fusion = RRFFusion([bm25, char, primary], w, f["rrf_k"], f.get("rrf_cutoff"))
+    print("\n=== RRF-фьюжн (Фаза 5) ===")
+    print(_fmt_row("RRF bm25+char+dense", eval_retriever(fusion, queries, gts, seed)))
 
 
 def main() -> None:
@@ -146,7 +163,7 @@ def main() -> None:
     print(_fmt_row("BM25 (tuned, full cal)", eval_retriever(tuned, queries, gts, seed)))
 
     if args.dense:
-        eval_dense_models(docs, queries, gts, cfg, seed)
+        eval_dense_and_fusion(docs, queries, gts, cfg, seed, bm25, chartfidf)
 
 
 if __name__ == "__main__":

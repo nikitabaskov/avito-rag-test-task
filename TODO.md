@@ -67,10 +67,12 @@
 
 ## Фаза 5 — Гибрид (RRF)
 
-- [ ] `src/fusion.py`: Reciprocal Rank Fusion рангов BM25 + char-TFIDF + dense.
-- [ ] Тюнинг RRF `k` и весов ретриверов на train/dev.
-- [ ] Оценить **Recall@50** кандидатов: потолок, который отдаём в reranker (reranker не поднимет то, чего нет в кандидатах).
-- [ ] **Чекпоинт: MAP@10 / Recall@10 / Recall@50 фьюжна в ablation-таблицу.**
+- [x] `src/fusion.py`: Reciprocal Rank Fusion рангов BM25 + char-TFIDF + dense. `RRFFusion` совместим с `pipeline.rank_all`. Опция `cutoff` (обрезка хвоста).
+- [x] Тюнинг RRF `k` и весов ретриверов на train/dev (random search 400 сэмплов на прекомпьютнутых матрицах). Best: k=10, w=[bm25 0.84, char 0.70, dense 1.47], cutoff=весь корпус. dev=0.479, train hold-out=0.504 (переноса нет проблем). Записано в config.
+- [x] Оценить **Recall@50** кандидатов: потолок для reranker. Фьюжн R@50=0.978 > лучший single (dense 0.954) — почти всё релевантное в кандидатах.
+- [x] **Чекпоинт: MAP@10 / Recall@10 / Recall@50 фьюжна:**
+  - **RRF bm25+char+dense MAP@10=0.496 [0.464, 0.526] · R@10=0.827 · R@50=0.978**
+  - Прирост над dense-only (0.417) вне bootstrap CI — реальный. Equal-weights RRF давал 0.433 (dev), тюнинг весов +0.05.
 
 ## Фаза 6 — Cross-encoder reranker
 

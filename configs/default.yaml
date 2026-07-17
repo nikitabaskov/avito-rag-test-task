@@ -39,12 +39,13 @@ dense:
       passage_prefix: "search_document: "
 
 fusion:
-  rrf_k: 60
+  rrf_k: 10               # tuned на train/dev calibration (Фаза 5)
   weights:
-    bm25: 1.0
-    char_tfidf: 1.0
-    dense: 1.0
-  top_n: 100
+    bm25: 0.84
+    char_tfidf: 0.70
+    dense: 1.47          # dense весит больше — сильнейшая ветка
+  rrf_cutoff: null        # ранговый отсечка RRF (null = весь корпус; тюнинг выбрал весь)
+  top_n: 100              # кандидатов в reranker (Фаза 6)
 
 rerank:
   model_name: BAAI/bge-reranker-v2-m3

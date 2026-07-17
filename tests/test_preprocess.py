@@ -106,3 +106,38 @@ def test_build_article_doc_end_to_end():
     assert "Как сделать" in doc.body_text
     assert "y" not in doc.body_text  # img выкинут
     assert any(c.heading == "Как сделать" for c in doc.chunks)
+
+
+# --------------------------------------------------------------------------- #
+# RRF fusion
+# --------------------------------------------------------------------------- #
+def test_scores_to_ranks():
+    import numpy as np
+    from src.fusion import scores_to_ranks
+
+    scores = np.array([[0.1, 0.9, 0.5]])
+    ranks = scores_to_ranks(scores)
+    # 0.9 → rank1, 0.5 → rank2, 0.1 → rank3
+    assert ranks.tolist() == [[3, 1, 2]]
+
+
+def test_rrf_fuse_favors_consensus():
+    import numpy as np
+    from src.fusion import rrf_fuse
+
+    # два ретривера согласны, что doc1 лучший
+    a = np.array([[0.1, 0.9, 0.2]])
+    b = np.array([[0.3, 0.8, 0.1]])
+    fused = rrf_fuse([a, b], [1.0, 1.0], k=60, cutoff=None)
+    assert int(np.argmax(fused[0])) == 1
+
+
+def test_rrf_cutoff_zeroes_tail():
+    import numpy as np
+    from src.fusion import rrf_fuse
+
+    scores = np.array([[0.9, 0.8, 0.7, 0.6]])
+    fused = rrf_fuse([scores], [1.0], k=1, cutoff=2)
+    # rank3,4 обрезаны → вклад 0
+    assert fused[0, 2] == 0.0 and fused[0, 3] == 0.0
+    assert fused[0, 0] > 0.0
