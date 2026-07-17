@@ -15,9 +15,9 @@ preprocess:
 
 lexical:
   bm25:
-    k1: 1.5
-    b: 0.75
-    title_boost: 2.0
+    k1: 1.8          # tuned на train/dev calibration (Фаза 3)
+    b: 0.4
+    title_boost: 1.0  # два индекса title/body, вес title; >1 переоценивал title
   char_tfidf:
     ngram_range: [3, 5]
     analyzer: char_wb

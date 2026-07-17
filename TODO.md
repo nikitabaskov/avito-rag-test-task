@@ -46,11 +46,15 @@
 
 ## Фаза 3 — Лексический baseline (первый чекпоинт метрики)
 
-- [ ] `src/lexical.py`: **BM25** (bm25s, лемматиз.) по `title + body_text`, буст title.
-- [ ] В `src/lexical.py`: **char n-gram TF-IDF** (`char_wb`, ngram 3–5) — отдельный ретривер против опечаток.
-- [ ] `src/pipeline.py` (baseline-режим) + `src/evaluate.py`: прогон на calibration, метрики **MAP@10 / Recall@10 / Recall@50**.
-- [ ] **Чекпоинт: BM25 и char-TFIDF по отдельности в ablation-таблицу** (с bootstrap CI).
-- [ ] Тюнинг `k1`, `b`, веса title на train/dev-сплите (не на всех 500 сразу).
+- [x] `src/lexical.py`: **BM25** (bm25s, лемматиз.) по `title + body_text`, буст title. Два индекса title/body, взвешенная сумма скоров.
+- [x] В `src/lexical.py`: **char n-gram TF-IDF** (`char_wb`, ngram 3–5) — отдельный ретривер против опечаток.
+- [x] `src/pipeline.py` (baseline-режим) + `src/evaluate.py`: прогон на calibration, метрики **MAP@10 / Recall@10 / Recall@50**.
+- [x] **Чекпоинт: BM25 и char-TFIDF по отдельности в ablation-таблицу** (с bootstrap CI):
+  - BM25 (default) MAP@10=0.230 [0.203, 0.257] · R@10=0.473 · R@50=0.829
+  - **char-TFIDF MAP@10=0.355 [0.326, 0.385] · R@10=0.690 · R@50=0.920** ← лидер: устойчив к опечаткам/разговорности (README §3.10)
+  - BM25 (tuned) MAP@10=0.326 [0.294, 0.356] · R@10=0.609 · R@50=0.905
+  - Ниже гипотезы README §2.2 (0.55–0.70) — запросы короткие/с опечатками, лемматизация хрупка; добор ждём от dense+RRF+reranker. R@50≈0.90 — потолок кандидатов приличный.
+- [x] Тюнинг `k1`, `b`, веса title на train/dev-сплите (не на всех 500 сразу). Best: k1=1.8, b=0.4, title_weight=1.0 (dev MAP=0.358, train hold-out=0.310). Записан в `configs/default.yaml`.
 
 ## Фаза 4 — Dense bi-encoder
 
