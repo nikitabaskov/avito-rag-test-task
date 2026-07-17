@@ -40,15 +40,29 @@ dense:
       query_prefix: "search_query: "
       passage_prefix: "search_document: "
 
+bge_m3:
+  enabled: true           # BGE-M3 hybrid: dense+sparse+colbert ветки в RRF (Фаза 10-improve)
+  model_name: BAAI/bge-m3
+  model_revision: 5617a9f61b028005a4858fdac845db406aefb181  # пин HF-ревизии
+  batch_size: 8
+  doc_max_length: 4096
+  query_max_length: 256
+  use_colbert: true       # colbert вклад мал (w=0.22), но 6 веток > любых 4
+
 fusion:
-  rrf_k: 10               # tuned на train/dev calibration (Фаза 5, re-tune Фаза 7)
+  # re-tune 6-веток (Фаза 10-improve): фьюжн 0.503->0.531, R@10 0.833->0.862.
+  # bge декоррелирует с RoSBERTa (в отличие от e5) — recall тоже вырос.
+  rrf_k: 20
   weights:
-    bm25: 0.76
-    char_tfidf: 0.94
-    dense: 1.30          # dense весит больше — сильнейшая ветка
-  rrf_cutoff: 100         # ранговый отсечка RRF (хвост за top-100 вклада не даёт)
+    bm25: 0.78
+    char_tfidf: 1.29
+    dense: 2.05           # RoSBERTa — сильнейшая ветка
+    bge_dense: 0.84
+    bge_sparse: 0.83
+    bge_colbert: 0.22
+  rrf_cutoff: 793         # весь корпус (6-веток любят полный хвост)
   top_n: 100              # кандидатов в reranker (Фаза 6)
-  # e5 как 2-я dense-ветка проверен (Фаза 7) — прироста нет (ошибки коррелируют с RoSBERTa)
+  # e5 как dense-ветка проверен (Фаза 7) — прироста нет (коррелирует с RoSBERTa); bge — иная природа сигнала
 
 rerank:
   enabled: true           # CE-blend (не жёсткий reorder) — +0.057 MAP@10 (Фаза 7)

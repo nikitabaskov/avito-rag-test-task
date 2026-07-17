@@ -127,7 +127,11 @@
 
 > Не трогать, пока нет честной таблицы BM25 / char-TFIDF / dense / RRF / reranker. Маржинальны на фоне готового reranker.
 
-- [ ] **BGE-M3 hybrid**: использовать не только dense, но и sparse + multi-vector выходы bge-m3 как отдельные ретриверы в RRF. Официальная карточка рекомендует hybrid retrieval + rerank.
+- [x] **BGE-M3 hybrid** (итерация 2): dense + sparse + colbert выходы bge-m3 как 3 отдельные ветки RRF (`src/bge_m3.py`, `scripts/tune_bge_m3.py`, `bge_m3.enabled`).
+  - single-branch MAP@10: bge_dense 0.387, bge_sparse 0.324, bge_colbert 0.362.
+  - **bge декоррелирует с RoSBERTa** (в отличие от e5, Фаза 7): фьюжн 0.503→**0.531**, R@10 0.833→0.862, R@50 0.978→0.980 (recall вырос — находит новое, не тасует).
+  - 6 веток > любых 4 (только +bge_dense 0.515, только +bge_sparse 0.521). Веса: k=20, cutoff=793, bm25 0.78/char 1.29/ros 2.05/bge_dense 0.84/bge_sparse 0.83/bge_colbert 0.22.
+  - **+CE-blend λ=0.4: MAP@10=0.5659 [0.534, 0.597], R@10=0.879.** Над итерацией 1 (0.5605) +0.005 — в пределах шума, но recall сильнее. Сабмит #2 (best-of-7).
 - [ ] **Learning-to-rank слой** поверх фьюжна: признаки `bm25_title, bm25_body, char_tfidf, dense, title_overlap, best_chunk_score`. ⚠️ **Риск переобучения** на 500 calibration — только k-fold, **без** `article_id` popularity (не эксплуатировать перекос GT). Оставляем, только если даёт прирост вне CI поверх cross-encoder.
 
 ### Порядок приоритетов, если время ограничено

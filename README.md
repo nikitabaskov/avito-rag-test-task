@@ -312,8 +312,9 @@ make test              # uv run pytest -q
 1. **BM25** (`bm25s`, лемматизация pymorphy3) — два индекса `title`/`body`, взвешенная сумма. Точные словоформы.
 2. **Char n-gram TF-IDF** (`char_wb` 3–5) — устойчив к опечаткам/разговорности запросов (сильнее BM25: 0.355 vs 0.326).
 3. **Dense bi-encoder** `ai-forever/ru-en-RoSBERTa` — score = max по пассажам (title + heading-aware чанки), префиксы `search_query:`/`search_document:`. Сильнейшая одиночная ветка (0.417).
-4. **Fusion** — Reciprocal Rank Fusion рангов `score(d) = Σ_r w_r·[rank≤cutoff]/(k+rank_r)`. Веса/`k`/`cutoff` тюнились random-search на train/dev. RRF робастен — не требует калибровки шкал.
-5. **CE-blend** — cross-encoder `BAAI/bge-reranker-v2-m3` на top-100, но **не жёсткий reorder**, а мягкое смешение: `blended = (1-λ)·minmax(fusion) + λ·minmax(CE)` per-query, λ=0.4. См. §13.4 — почему мягкий.
+4. **BGE-M3 hybrid** (итерация 2, `bge_m3.enabled`) — три доп. ветки из bge-m3: dense + sparse + colbert. Декоррелируют с RoSBERTa, поднимают recall (см. §13.7).
+5. **Fusion** — Reciprocal Rank Fusion рангов `score(d) = Σ_r w_r·[rank≤cutoff]/(k+rank_r)`. Веса/`k`/`cutoff` тюнились random-search на train/dev. RRF робастен — не требует калибровки шкал.
+6. **CE-blend** — cross-encoder `BAAI/bge-reranker-v2-m3` на top-100, но **не жёсткий reorder**, а мягкое смешение: `blended = (1-λ)·minmax(fusion) + λ·minmax(CE)` per-query, λ=0.4. См. §13.4 — почему мягкий.
 
 ### 13.3 Проверка на calibration (пункт 3)
 
@@ -341,10 +342,20 @@ Error dashboard (`src/error_analysis.py`) по 761 GT-метке, miss@10 = 137 
 | dense ru-en-RoSBERTa | 0.417 [0.384, 0.449] | 0.723 | 0.954 |
 | RRF (bm25+char+dense) | 0.503 [0.471, 0.535] | 0.833 | 0.978 |
 | RRF + e5 (4 ветки) | 0.501 | — | — |
-| **RRF + CE-blend (λ=0.4)** | **0.5605 [0.529, 0.591]** | **0.869** | 0.978 |
+| RRF + CE-blend (λ=0.4) | 0.5605 [0.529, 0.591] | 0.869 | 0.978 |
+| RRF + bge-m3 hybrid (6 веток) | 0.531 [0.498, 0.562] | 0.862 | 0.980 |
+| **RRF+bge + CE-blend (λ=0.4)** | **0.5659 [0.534, 0.597]** | **0.879** | 0.980 |
 
-Финальный сабмит-пайплайн — последняя строка. Резервный вариант (без reranker, RRF-only 0.503) держим на случай расхождения calibration↔test (§10).
+Резервный вариант (без reranker, RRF-only 0.503) держим на случай расхождения calibration↔test (§10).
 
 ### 13.6 Результат сабмита #1
 
-Отправлен `answer.csv` пайплайна RRF+CE-blend (λ=0.4): **test MAP@10 = 0.5455** (calibration 0.5605). Перенос calibration→test = −0.015 — в пределах шума, CE-blend не переобучился под calibration. Потрачена 1/7 попыток; лог — [submissions.md](submissions.md). Дальнейшие улучшения — в следующих итерациях (ledger + резерв).
+Отправлен `answer.csv` пайплайна RRF+CE-blend (λ=0.4): **test MAP@10 = 0.5455** (calibration 0.5605). Перенос calibration→test = −0.015 — в пределах шума, CE-blend не переобучился под calibration. Потрачена 1/7 попыток; лог — [submissions.md](submissions.md).
+
+### 13.7 BGE-M3 hybrid (итерация 2)
+
+bge-m3 отдаёт три представления одним прогоном: **dense** (bi-encoder), **sparse** (обучаемые lexical weights, как BM25) и **colbert** (multi-vector, max-sim). Добавили все три как отдельные ветки RRF (`src/bge_m3.py`, `configs/default.yaml → bge_m3.enabled`).
+
+- **Ключевое отличие от e5** (Фаза 7, где ансамбль dense не помог): bge **декоррелирует** с RoSBERTa — фьюжн вырос 0.503→**0.531**, и, что важнее, **recall тоже** (R@10 0.833→0.862, R@50 0.978→0.980). e5 же промахивался на тех же кейсах и recall не двигал.
+- Веса тюнились random-search на train/dev: 6 веток вместе > любых 4 (только +bge_dense 0.515, только +bge_sparse 0.521). colbert вклад мал (w=0.22), но ненулевой.
+- Поверх CE-blend (λ=0.4): **MAP@10=0.5659 [0.534, 0.597], R@10=0.879**. Над итерацией 1 (0.5605) прирост +0.005 — **в пределах bootstrap-шума**, но пайплайн сильнее по recall; отправлен как сабмит #2 (best-of-7, прошлый результат в резерве).

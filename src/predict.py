@@ -16,6 +16,7 @@ import time
 import numpy as np
 import pandas as pd
 
+from .bge_m3 import BGEM3Retriever, build_bge_branches
 from .config import load_config
 from .data import load_articles, load_test
 from .dense import DenseRetriever
@@ -26,18 +27,35 @@ from .rerank import CrossEncoderReranker, ce_blend_predict, ce_materials
 
 
 def build_fusion(cfg, docs) -> tuple[RRFFusion, DenseRetriever]:
-    """Собрать RRF-фьюжн (bm25 + char-TFIDF + dense). Dense отдаётся отдельно —
-    нужен reranker'у для выбора лучшего чанка."""
+    """Собрать RRF-фьюжн (bm25 + char-TFIDF + dense [+ bge-m3 dense/sparse/colbert]).
+
+    Dense (RoSBERTa) отдаётся отдельно — нужен reranker'у для выбора лучшего чанка.
+    Ветки bge подключаются при `bge_m3.enabled` (Фаза 10-improve)."""
     lex = cfg["lexical"]; bm = lex["bm25"]; ct = lex["char_tfidf"]; d = cfg["dense"]
-    f = cfg["fusion"]
+    f = cfg["fusion"]; wc = f["weights"]
     bm25 = BM25Retriever(bm["k1"], bm["b"], bm["title_boost"]).fit(docs)
     char = CharTfidfRetriever(tuple(ct["ngram_range"]), ct["analyzer"]).fit(docs)
     dense = DenseRetriever(
         d["model_name"], d["model_revision"], d["query_prefix"],
         d["passage_prefix"], d["batch_size"], device=d.get("device"),
     ).fit(docs)
-    w = [f["weights"]["bm25"], f["weights"]["char_tfidf"], f["weights"]["dense"]]
-    fusion = RRFFusion([bm25, char, dense], w, f["rrf_k"], f.get("rrf_cutoff"))
+    retrievers = [bm25, char, dense]
+    w = [wc["bm25"], wc["char_tfidf"], wc["dense"]]
+
+    bge_cfg = cfg.get("bge_m3", {})
+    if bge_cfg.get("enabled"):
+        bge = BGEM3Retriever(
+            bge_cfg["model_name"], bge_cfg.get("model_revision"),
+            device=d.get("device"), batch_size=bge_cfg.get("batch_size", 8),
+            doc_max_length=bge_cfg.get("doc_max_length", 4096),
+            query_max_length=bge_cfg.get("query_max_length", 256),
+            use_colbert=bge_cfg.get("use_colbert", True),
+        ).fit(docs)
+        for br in build_bge_branches(bge):
+            retrievers.append(br)
+            w.append(wc[br.key])
+
+    fusion = RRFFusion(retrievers, w, f["rrf_k"], f.get("rrf_cutoff"))
     return fusion, dense
 
 

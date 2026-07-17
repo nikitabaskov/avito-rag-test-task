@@ -12,10 +12,8 @@ import numpy as np
 
 from src.config import load_config
 from src.data import load_articles, load_calibration
-from src.dense import DenseRetriever
-from src.fusion import RRFFusion
-from src.lexical import BM25Retriever, CharTfidfRetriever
 from src.metrics import map_at_k_bootstrap, mean_recall_at_k
+from src.predict import build_fusion
 from src.preprocess import build_article_docs
 from src.rerank import CrossEncoderReranker, ce_blend_predict, ce_materials
 
@@ -27,15 +25,9 @@ def main() -> None:
     q = cal["query_text"].tolist(); g = cal["ground_truth"].tolist()
     ids = np.array([d.article_id for d in docs])
 
-    lex = cfg["lexical"]; bm = lex["bm25"]; ct = lex["char_tfidf"]
     d = cfg["dense"]; f = cfg["fusion"]; rr = cfg["rerank"]
     t = time.time()
-    bm25 = BM25Retriever(bm["k1"], bm["b"], bm["title_boost"]).fit(docs)
-    char = CharTfidfRetriever(tuple(ct["ngram_range"]), ct["analyzer"]).fit(docs)
-    dense = DenseRetriever(d["model_name"], d["model_revision"], d["query_prefix"],
-                           d["passage_prefix"], d["batch_size"], device=d.get("device")).fit(docs)
-    w = [f["weights"]["bm25"], f["weights"]["char_tfidf"], f["weights"]["dense"]]
-    fusion = RRFFusion([bm25, char, dense], w, f["rrf_k"], f.get("rrf_cutoff"))
+    fusion, dense = build_fusion(cfg, docs)   # включает bge, если bge_m3.enabled
     ce = CrossEncoderReranker(rr["model_name"], rr.get("model_revision"),
                               batch_size=rr.get("batch_size", 64), device=d.get("device"))
     print("fit %.1fs" % (time.time() - t))
