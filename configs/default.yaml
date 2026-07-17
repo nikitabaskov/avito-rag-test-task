@@ -41,28 +41,32 @@ dense:
       passage_prefix: "search_document: "
 
 bge_m3:
-  enabled: true           # BGE-M3 hybrid: dense+sparse+colbert ветки в RRF (Фаза 10-improve)
+  # BGE-M3 hybrid (dense+sparse+colbert) проверен (итерация 2): calibration 0.5605->0.5659,
+  # НО на test не перенёсся (сабмит #2 0.5427 < #1 0.5455) — прирост был калибровочным шумом.
+  # Отключён: дефолт пересобирает выигрышный answer.csv #1. Код в src/bge_m3.py, чтобы
+  # включить обратно — enabled:true + 6-веточные веса (см. README §13.7 / scripts/tune_bge_m3).
+  enabled: false
   model_name: BAAI/bge-m3
   model_revision: 5617a9f61b028005a4858fdac845db406aefb181  # пин HF-ревизии
   batch_size: 8
   doc_max_length: 4096
   query_max_length: 256
-  use_colbert: true       # colbert вклад мал (w=0.22), но 6 веток > любых 4
+  use_colbert: true
 
 fusion:
-  # re-tune 6-веток (Фаза 10-improve): фьюжн 0.503->0.531, R@10 0.833->0.862.
-  # bge декоррелирует с RoSBERTa (в отличие от e5) — recall тоже вырос.
-  rrf_k: 20
+  rrf_k: 10               # tuned на train/dev calibration (Фаза 5, re-tune Фаза 7)
   weights:
-    bm25: 0.78
-    char_tfidf: 1.29
-    dense: 2.05           # RoSBERTa — сильнейшая ветка
+    bm25: 0.76
+    char_tfidf: 0.94
+    dense: 1.30          # dense весит больше — сильнейшая ветка
+    # 6-веточные веса bge (итерация 2, не в проде): k=20 cutoff=793
+    # bm25 0.78/char 1.29/dense 2.05/bge_dense 0.84/bge_sparse 0.83/bge_colbert 0.22
     bge_dense: 0.84
     bge_sparse: 0.83
     bge_colbert: 0.22
-  rrf_cutoff: 793         # весь корпус (6-веток любят полный хвост)
+  rrf_cutoff: 100         # ранговый отсечка RRF (хвост за top-100 вклада не даёт)
   top_n: 100              # кандидатов в reranker (Фаза 6)
-  # e5 как dense-ветка проверен (Фаза 7) — прироста нет (коррелирует с RoSBERTa); bge — иная природа сигнала
+  # e5 (Фаза 7) и bge-m3 (итерация 2) как доп. dense-ветки — на test прироста нет
 
 rerank:
   enabled: true           # CE-blend (не жёсткий reorder) — +0.057 MAP@10 (Фаза 7)
